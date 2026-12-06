@@ -14,10 +14,10 @@ jobs:
     steps:
     - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 #4.1.1
 
-    - name: Install buildah and qemu-user-static
+    - name: Install buildah
       run: |
         sudo apt-get update
-        sudo apt-get install -y buildah qemu-user-static
+        sudo apt-get install -y buildah
 
     - name: Log in to the Container registry with buildah
       run: |
