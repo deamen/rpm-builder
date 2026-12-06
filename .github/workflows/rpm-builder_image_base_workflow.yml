@@ -9,17 +9,20 @@ on:
 
 jobs:
   build_and_push_rpm-builder_image:
-    runs-on: ubuntu-latest
+    # Native arm64 runner, so no qemu emulation.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     strategy:
       matrix:
         arch: [amd64, arm64]
+    env:
+      CST_VERSION: v1.22.1
     steps:
     - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 #4.1.1
 
-    - name: Install buildah and qemu-user-static
+    - name: Install buildah
       run: |
         sudo apt-get update
-        sudo apt-get install -y buildah qemu-user-static
+        sudo apt-get install -y buildah
 
     - name: Build the rpm-builder image
       run: |
@@ -34,12 +37,21 @@ jobs:
         ${{ secrets.REGISTRY_SERVER }}/${{ secrets.REGISTRY_NAMESPACE }}/rpm-builder-${{ inputs.distro }}-${{ matrix.arch }}:${{ github.run_id }} \
         docker-daemon:rpm-builder-${{ inputs.distro }}-${{ matrix.arch }}:${{ github.run_id }}
 
+    # plexsystems/container-structure-test-action is amd64 only, install the binary per arch
+    - name: Install container-structure-test
+      env:
+        CST_SHA256: ${{ matrix.arch == 'arm64' && '801826ed107222120eb6df8c143b7de752cfebbe3aebfeea576e7098486917c2' || 'fa35e89512a8978585f76cf41397956d2e3a30c62c2ad3fb857b1597074d14ca' }}
+      run: |
+        curl -fsSL --retry 5 --retry-all-errors -o container-structure-test \
+          "https://github.com/GoogleContainerTools/container-structure-test/releases/download/${CST_VERSION}/container-structure-test-linux-${{ matrix.arch }}"
+        echo "${CST_SHA256}  container-structure-test" | sha256sum -c -
+        sudo install -m 0755 container-structure-test /usr/local/bin/
+        rm container-structure-test
     - name: Run Unit tests on image
-      uses: plexsystems/container-structure-test-action@c0a028aa96e8e82ae35be556040340cbb3e280ca #v0.3.0
-      with:
-        image: rpm-builder-${{ inputs.distro }}-${{ matrix.arch }}:${{ github.run_id }}
-        # Has to be relative to the root of the repository
-        config: tests/rpm-builder_unit-tests.yml
+      run: |
+        container-structure-test test \
+          --image rpm-builder-${{ inputs.distro }}-${{ matrix.arch }}:${{ github.run_id }} \
+          --config tests/rpm-builder_unit-tests.yml
       
     - name: Log in to the Container registry with buildah
       run: |
